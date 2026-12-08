@@ -1,0 +1,34 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import {fixtures,assess} from '../site/engine.mjs';
+test('render y eventos: pérdida de respaldo, aprobación, fichas y reinicio',()=>{
+ const elements=new Map();
+ const lookup=(s)=> {
+  if (!elements.has(s)) elements.set(s,{innerHTML:'',events:{},addEventListener(type,fn){this.events[type]=fn;},focus(){}});
+  return elements.get(s);
+ };
+ const js=readFileSync(new URL('../site/app.mjs',import.meta.url),'utf8').replace(/^import[^\n]+\n/,'');
+ vm.runInNewContext(js,{fixtures,assess,structuredClone,document:{querySelector:lookup}});
+ const detail=lookup('#detail'), list=lookup('#assets');
+ const toggle=(checked)=>detail.events.change({target:{id:'backup',checked}});
+ const select=(i)=>list.events.click({target:{closest:()=>({dataset:{index:String(i)}})}});
+ assert.match(detail.innerHTML,/Ventana propuesta/);
+ toggle(false);
+ assert.match(detail.innerHTML,/Sin ventana/);
+ assert.match(detail.innerHTML,/id="plan" disabled/);
+ detail.events.click({target:{id:'plan'}});
+ assert.doesNotMatch(detail.innerHTML,/Pendiente de aprobación/);
+ toggle(true);
+ detail.events.click({target:{id:'plan'}});
+ assert.match(detail.innerHTML,/Pendiente de aprobación/);
+ toggle(false);
+ assert.doesNotMatch(detail.innerHTML,/Pendiente de aprobación/);
+ select(1);
+ assert.match(detail.innerHTML,/en 2 días/);
+ select(2);
+ assert.match(detail.innerHTML,/No se estima desgaste/);
+ lookup('#reset').events.click();
+ assert.match(detail.innerHTML,/Ventana propuesta/);
+});
